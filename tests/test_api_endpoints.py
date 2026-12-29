@@ -187,3 +187,54 @@ def test_api_endpoints_core_routes(tmp_path: Path, valid_runtime_config):
         assert res_judge_post.status_code == 200
         assert res_judge_post.json()["data"]["reward"] == 0.88
         assert res_judge_post.json()["data"]["verdict"] == "positive_reinforcement"
+
+
+def test_state_route_registration_preserves_methods(tmp_path: Path, valid_runtime_config):
+    """Each route group must register exactly once with its original HTTP methods."""
+    app = create_app(tmp_path)
+    expected = {
+        "sessions": {"GET", "POST"},
+        "session_aliases": {"GET"},
+        "session": {"GET"},
+        "memory": {"GET", "POST"},
+        "memory_conflicts": {"GET"},
+        "skills": {"GET"},
+        "graph": {"GET"},
+        "traces": {"GET", "DELETE"},
+        "trace": {"GET", "DELETE"},
+        "trace_decisions": {"GET"},
+        "trace_runs": {"GET"},
+        "trace_evaluations": {"GET"},
+        "trace_evaluate": {"POST"},
+        "goals": {"GET", "POST"},
+        "goal": {"GET"},
+        "goal_resume": {"POST"},
+        "goal_cancel": {"POST"},
+        "goal_state": {"GET"},
+        "evolution_events": {"GET"},
+        "evolution_targets": {"GET"},
+        "evolution_proposals": {"GET", "POST"},
+        "evolution_proposal_apply": {"POST"},
+        "evolution_proposal_experiment": {"POST"},
+        "evolution_proposal_evaluation": {"POST"},
+        "evolution_rollback": {"POST"},
+        "evolution_observe": {"POST"},
+        "dynamic_parameters": {"GET"},
+        "dynamic_parameters_set": {"POST"},
+        "dynamic_parameters_rollback": {"POST"},
+        "dynamic_parameters_reset": {"POST"},
+        "replay_buffer": {"GET"},
+        "self_play_trials": {"GET"},
+        "self_play_cycle": {"POST"},
+        "llm_judge_evaluations": {"GET"},
+        "llm_judge_evaluate": {"POST"},
+        "connector_status": {"GET"},
+    }
+    for route_name, methods in expected.items():
+        registered = [
+            method
+            for route in app.routes
+            if getattr(route, "path", "") == api_path(route_name)
+            for method in getattr(route, "methods", ())
+        ]
+        assert sorted(registered) == sorted(methods), route_name

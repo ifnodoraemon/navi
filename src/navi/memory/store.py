@@ -13,12 +13,34 @@ from contextlib import closing
 from dataclasses import replace
 from difflib import SequenceMatcher
 from pathlib import Path
+from typing import Any, TYPE_CHECKING
 
 from ..db import connect
+from ..dynamic_parameters import SYSTEM_DYNAMIC_PARAMETERS
+from ..hooks import HookDecision, HookEvent, HookRegistry
 from ..json_utils import json_object
 from ..paths import db_paths
-from ..hooks import HookDecision, HookEvent, HookRegistry
+from ..prompt_os import (
+    assemble_memory_conflict_messages,
+    assemble_memory_repair_messages,
+    assemble_memory_rerank_messages,
+)
 from ..text_utils import truncate_middle
+from .models import (
+    ACTIVE_MEMORY_CONTEXT_LIMIT,
+    ACTIVE_STATUSES,
+    LEARNABLE_MEMORY_TYPES,
+    MEMORY_STATUSES,
+    MEMORY_TYPES,
+    MemoryConflict,
+    MemoryConsolidationJob,
+    MemoryItem,
+    MemoryRecall,
+)
+from .provider import MemoryProvider, SQLiteMemoryProvider
+
+if TYPE_CHECKING:
+    from .provider import SessionAlias, StoredMessage
 
 
 def _resolve_now(now: float | None) -> float:
@@ -49,25 +71,7 @@ def _where_clause(predicates: list[str]) -> str:
     if not predicates:
         return ""
     return f"WHERE {' AND '.join(predicates)}"
-from .models import (
-    ACTIVE_MEMORY_CONTEXT_LIMIT,
-    ACTIVE_STATUSES,
-    LEARNABLE_MEMORY_TYPES,
-    MEMORY_STATUSES,
-    MEMORY_TYPES,
-    MemoryConflict,
-    MemoryConsolidationJob,
-    MemoryItem,
-    MemoryRecall,
-)
-from .provider import MemoryProvider, SQLiteMemoryProvider
 
-# TYPE_CHECKING-only imports kept in the methods that need them to avoid
-# import cycles at module load time.
-from typing import TYPE_CHECKING, Any
-
-if TYPE_CHECKING:
-    from .provider import SessionAlias, StoredMessage
 
 logger = logging.getLogger("navi.memory")
 
@@ -116,13 +120,6 @@ def _record_job_event(
 def _raise(exc: Exception) -> Any:
     raise exc
 
-
-from ..dynamic_parameters import SYSTEM_DYNAMIC_PARAMETERS
-from ..prompt_os import (
-    assemble_memory_conflict_messages,
-    assemble_memory_repair_messages,
-    assemble_memory_rerank_messages,
-)
 
 DEFAULT_MEMORY_PARAMETERS: dict[str, float] = SYSTEM_DYNAMIC_PARAMETERS
 
