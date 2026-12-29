@@ -526,11 +526,30 @@ def _register_state_routes(
     api_capabilities,
     connector_adapters,
 ) -> None:
-    goal_store = GoalStore(home)
-    connector_status_handlers = {
-        adapter.name: (lambda item=adapter: item.status(home)) for adapter in connector_adapters
-    }
+    _register_session_memory_trace_routes(
+        app,
+        home=home,
+        project_dir=project_dir,
+        runtime=runtime,
+        api_capabilities=api_capabilities,
+    )
+    _register_goal_evolution_routes(
+        app,
+        home=home,
+        project_dir=project_dir,
+        api_capabilities=api_capabilities,
+    )
+    _register_learning_connector_routes(app, home=home, connector_adapters=connector_adapters)
 
+
+def _register_session_memory_trace_routes(
+    app: FastAPI,
+    *,
+    home: Path,
+    project_dir: Path,
+    runtime,
+    api_capabilities,
+) -> None:
     @app.get(api_path("sessions"))
     def sessions() -> dict:
         return {"sessions": runtime.memory.list_sessions()}
@@ -690,6 +709,16 @@ def _register_state_routes(
         )
         _raise_capability_error(result)
         return (result.facts or {}).get("evaluation", {})
+
+
+def _register_goal_evolution_routes(
+    app: FastAPI,
+    *,
+    home: Path,
+    project_dir: Path,
+    api_capabilities,
+) -> None:
+    goal_store = GoalStore(home)
 
     @app.get(api_path("goals"))
     def list_goals(phase: str = "", limit: int = 50) -> dict:
@@ -867,6 +896,17 @@ def _register_state_routes(
         _raise_capability_error(result, not_found_status=404)
         return (result.facts or {}).get("activation", {})
 
+
+def _register_learning_connector_routes(
+    app: FastAPI,
+    *,
+    home: Path,
+    connector_adapters,
+) -> None:
+    connector_status_handlers = {
+        adapter.name: (lambda item=adapter: item.status(home)) for adapter in connector_adapters
+    }
+
     @app.get(api_path("dynamic_parameters"))
     def dynamic_parameters() -> dict:
         from .dynamic_parameters import DynamicParameterRegistry
@@ -1021,8 +1061,6 @@ def _register_state_routes(
     dist_dir = Path(__file__).resolve().parent / "static" / "trace"
     if dist_dir.exists():
         app.mount("/ui/trace", StaticFiles(directory=str(dist_dir), html=True), name="trace_ui")
-
-    return None
 
 
 def _public_approval(approval) -> dict:
